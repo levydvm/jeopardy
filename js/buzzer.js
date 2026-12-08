@@ -3,6 +3,12 @@
  * Daily Doubles never open a buzz window; they only use the answer clock.
  */
 
+/** Ignore a second open/close that arrives in the same tap (the other button). */
+export function acceptBuzzToggle(lastAt, now, gapMs = 700) {
+  if (lastAt && now - lastAt < gapMs) return { accept: false, at: lastAt };
+  return { accept: true, at: now };
+}
+
 export function freshBuzz() {
   return {
     phase: 'idle',

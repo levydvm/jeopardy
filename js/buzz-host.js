@@ -5,6 +5,7 @@
 import {
   allowsTeamBuzz,
   fractionLeft,
+  acceptBuzzToggle,
   freshBuzz,
   isDailyDoubleClue,
   markCorrect,
@@ -19,7 +20,9 @@ import {
 } from './buzzer.js';
 import { teamLabel } from './game.js';
 import { normalizeTimers } from './timers.js';
+import { mountTrace, trace } from './buzz-trace.js';
 import {
+  hostUrl,
   joinUrl,
   loadRoomCode,
   makeRoomCode,
@@ -54,10 +57,14 @@ const earlySeconds = document.getElementById('timers-early');
 let getState = () => null;
 let persist = () => {};
 let applyIncorrect = () => {};
+let applyScore = () => false;
+let closeClue = () => {};
 let buzz = freshBuzz();
 let room = null;
 let roomCode = '';
 let clueKey = '';
+let lastToggleAt = 0;
+let hostPin = '';
 let ddDeadline = 0;
 let ddTotal = 0;
 let ddSignaled = false;
@@ -67,17 +74,29 @@ function timersOf(state) {
   return normalizeTimers(state?.timers);
 }
 
-function drawQr(text) {
-  if (!qrCanvas || !window.qrcode) return;
+function assignBuzz(next, cause) {
+  const previous = buzz.phase;
+  buzz = next;
+  if (previous !== buzz.phase) trace('phase', `${previous} -> ${buzz.phase} (${cause})`);
+}
+
+function toggleAllowed() {
+  const decision = acceptBuzzToggle(lastToggleAt, Date.now());
+  lastToggleAt = decision.at;
+  return decision.accept;
+}
+
+function drawQr(canvas, text) {
+  if (!canvas || !window.qrcode) return;
   const qr = window.qrcode(0, 'M');
   qr.addData(text);
   qr.make();
   const count = qr.getModuleCount();
   const size = 180;
   const cell = size / count;
-  qrCanvas.width = size;
-  qrCanvas.height = size;
-  const context = qrCanvas.getContext('2d');
+  canvas.width = size;
+  canvas.height = size;
+  const context = canvas.getContext('2d');
   context.fillStyle = '#ffffff';
   context.fillRect(0, 0, size, size);
   context.fillStyle = '#071033';
@@ -103,6 +122,8 @@ function publicState(state, teamIndex) {
     dailyDouble,
     earlyLockoutSeconds: timersOf(state).earlyLockoutSeconds,
     fraction: clockFraction(state),
+    clueKey,
+    canScore: buzz.phase === 'answering' || buzz.signaledTeam != null,
   };
 }
 
@@ -229,6 +250,7 @@ function ensureRoom() {
     onStatus: (kind, detail) => {
       if (kind === 'ready') {
         takenTries = 0;
+        trace('link', 'ready');
         setStatus('Room is open. Phones can join.');
       } else if (kind === 'taken') {
         if (takenTimer) return;
@@ -237,7 +259,8 @@ function ensureRoom() {
         const delay = TAKEN_DELAYS[takenTries];
         if (delay) {
           takenTries += 1;
-          setStatus(`Room code is still registered. Retrying the same code in ${delay / 1000}s…`);
+          trace('link', `id-taken retry ${takenTries}`);
+        setStatus(`Room code is still registered. Retrying the same code in ${delay / 1000}s…`);
           takenTimer = window.setTimeout(() => {
             takenTimer = 0;
             ensureRoom();
@@ -254,11 +277,36 @@ function ensureRoom() {
     },
   };
   room = transportMode() === 'local' ? startLocalHost(roomCode, hooks) : startPeerHost(roomCode, hooks);
+  hostPin = ensurePin();
   const url = joinUrl(roomCode);
+  const remote = hostUrl(roomCode);
   codeNode.textContent = roomCode;
   urlNode.textContent = url;
   urlNode.href = url;
-  drawQr(url);
+  drawQr(qrCanvas, url);
+  const pinNode = document.getElementById('buzz-pin');
+  const hostLink = document.getElementById('host-url');
+  const hostQr = document.getElementById('host-qr');
+  if (pinNode) pinNode.textContent = hostPin;
+  if (hostLink) {
+    hostLink.textContent = remote;
+    hostLink.href = remote;
+  }
+  drawQr(hostQr, remote);
+}
+
+const PIN_KEY = 'jeopardy-buzz-pin-v1';
+
+function ensurePin() {
+  try {
+    const saved = localStorage.getItem(PIN_KEY) || '';
+    if (/^\d{4}$/.test(saved)) return saved;
+    const pin = String(crypto.getRandomValues(new Uint32Array(1))[0] % 10000).padStart(4, '0');
+    localStorage.setItem(PIN_KEY, pin);
+    return pin;
+  } catch {
+    return '0000';
+  }
 }
 
 function claimTeam(id, payload) {
@@ -288,9 +336,51 @@ function claimTeam(id, payload) {
   renderLinks(state);
 }
 
+function bindBuzzControl(button, run) {
+  button.addEventListener('pointerdown', (event) => {
+    if (event.pointerType === 'mouse' && event.button !== 0) return;
+    button.setPointerCapture?.(event.pointerId);
+  });
+  button.addEventListener('pointerup', (event) => {
+    if (event.pointerType === 'mouse' && event.button !== 0) return;
+    run();
+  });
+  button.addEventListener('click', (event) => {
+    if (event.detail !== 0) return;
+    run();
+  });
+}
+
+function openBuzzingNow(cause) {
+  const state = getState();
+  if (!allowsTeamBuzz(state) || buzz.phase === 'window' || buzz.phase === 'answering') return;
+  assignBuzz(openBuzzWindow(buzz, timersOf(state), Date.now(), state.teams.length), cause);
+  bannerText = buzz.phase === 'window' ? 'Buzzing is open.' : 'Every team is locked out.';
+  trace('timer', buzz.phase === 'window' ? `window start ${timersOf(state).buzzSeconds}s` : 'window not started');
+  syncView();
+}
+
 function onPhoneMessage(id, payload) {
   if (!payload || typeof payload !== 'object') return;
   const state = getState();
+  if (payload.type === 'log') {
+    trace('phone-log', `${id} ${String(payload.text || '').slice(0, 4000)}`);
+    return;
+  }
+  if (payload.type === 'host') {
+    if (String(payload.pin) !== hostPin) {
+      room.send(id, { type: 'reject', reason: 'Wrong host PIN.' });
+      trace('remote', 'rejected pin');
+      return;
+    }
+    trace('remote', payload.action || '');
+    if (payload.action === 'open') openBuzzingNow('remote-release');
+    else if (payload.action === 'right') scoreFromRemote(1);
+    else if (payload.action === 'wrong') scoreFromRemote(-1);
+    else if (payload.action === 'close') closeClueFromRemote();
+    else room.send(id, publicState(state, null));
+    return;
+  }
   if (payload.type === 'disconnect') {
     renderLinks(state);
     broadcast();
@@ -304,6 +394,7 @@ function onPhoneMessage(id, payload) {
   }
   if (payload.type === 'early') {
     const teamIndex = room.phones.get(id)?.teamIndex;
+    trace('early', `team ${teamIndex}`);
     buzz = noteEarlyBuzz(buzz, teamIndex, timersOf(state), Date.now());
     const view = publicState(state, teamIndex);
     view.status = 'too-early';
@@ -327,9 +418,24 @@ function onPhoneMessage(id, payload) {
     room.send(id, view);
     return;
   }
-  buzz = startAnswerClock(result.buzz, timersOf(state), Date.now());
+  assignBuzz(startAnswerClock(result.buzz, timersOf(state), Date.now()), 'buzz');
+  const latency = Number.isFinite(payload.sentAt) ? Date.now() - payload.sentAt : null;
+  trace('buzz', `team ${teamIndex}${latency == null ? '' : ` latency ${latency}ms`}`);
+  trace('timer', `answer start ${timersOf(state).answerSeconds}s`);
   bannerText = `${teamLabel(state, teamIndex)} buzzed in.`;
   syncView();
+}
+
+function scoreFromRemote(direction) {
+  const teamIndex = buzz.phase === 'answering' ? buzz.winner : buzz.signaledTeam;
+  if (teamIndex == null) return;
+  const scored = applyScore(teamIndex, direction);
+  if (scored && direction > 0) closeClueFromRemote();
+}
+
+function closeClueFromRemote() {
+  trace('clue', 'remote close');
+  closeClue();
 }
 
 function applyTick(state) {
@@ -349,7 +455,8 @@ function applyTick(state) {
   }
   const ticked = tickBuzz(buzz, timers, now, state.teams.length);
   if (!ticked.event) return;
-  buzz = ticked.buzz;
+  assignBuzz(ticked.buzz, `timer-${ticked.event.type}`);
+  trace('timer', `${ticked.event.type} team=${ticked.event.teamIndex ?? ''}`);
   if (ticked.event.type === 'buzz-expired') {
     bannerText = 'No one buzzed. You can reveal the answer.';
   } else if (ticked.event.type === 'auto-incorrect') {
@@ -366,7 +473,8 @@ function syncClue(state) {
   const key = open ? `${open.categoryIndex}:${open.rowIndex}:${open.stage || 'clue'}` : '';
   if (key === clueKey) return;
   clueKey = key;
-  buzz = freshBuzz();
+  assignBuzz(freshBuzz(), 'clue-change');
+  trace('clue', key || 'closed');
   ddDeadline = 0;
   ddTotal = 0;
   ddSignaled = false;
@@ -380,10 +488,18 @@ function syncClue(state) {
   }
 }
 
-export function installBuzzers({ getState: readState, persist: save, applyIncorrect: mark }) {
+export function installBuzzers({
+  getState: readState,
+  persist: save,
+  applyIncorrect: mark,
+  applyScore: score,
+  closeClue: finish,
+}) {
   getState = readState;
   persist = save;
   applyIncorrect = mark;
+  if (score) applyScore = score;
+  if (finish) closeClue = finish;
 
   openButton.addEventListener('click', () => {
     if (getState().mode !== 'play') return;
@@ -393,19 +509,37 @@ export function installBuzzers({ getState: readState, persist: save, applyIncorr
   });
   document.getElementById('buzz-panel-close').addEventListener('click', () => panel.close());
   mountLinkDebug(document.getElementById('buzz-details'), document.getElementById('buzz-debug'));
-  if (loadRoomCode()) ensureRoom();
-  openBuzzing.addEventListener('click', () => {
-    const state = getState();
-    if (!allowsTeamBuzz(state) || buzz.phase === 'window' || buzz.phase === 'answering') return;
-    buzz = openBuzzWindow(buzz, timersOf(state), Date.now(), state.teams.length);
-    bannerText = buzz.phase === 'window' ? 'Buzzing is open.' : 'Every team is locked out.';
-    syncView();
+  mountTrace({
+    panel: document.getElementById('buzz-trace-panel'),
+    output: document.getElementById('buzz-trace'),
+    copy: document.getElementById('buzz-trace-copy'),
+    download: document.getElementById('buzz-trace-download'),
+    collect: () => {
+      if (!room) return;
+      trace('log', 'requested phone logs');
+      room.phones.forEach((record, id) => room.send(id, { type: 'log-request' }));
+    },
   });
-  closeBuzzing.addEventListener('click', () => {
-    buzz = { ...buzz, phase: 'closed', deadline: 0, totalMs: 0 };
+  if (loadRoomCode()) ensureRoom();
+  const runOpen = () => {
+    if (!toggleAllowed()) {
+      trace('toggle', 'ignored');
+      return;
+    }
+    openBuzzingNow('open-button');
+  };
+  const runClose = () => {
+    if (!toggleAllowed()) {
+      trace('toggle', 'ignored');
+      return;
+    }
+    assignBuzz({ ...buzz, phase: 'closed', deadline: 0, totalMs: 0 }, 'close-button');
+    trace('timer', 'window stop');
     bannerText = 'Buzzing is closed.';
     syncView();
-  });
+  };
+  bindBuzzControl(openBuzzing, runOpen);
+  bindBuzzControl(closeBuzzing, runClose);
 
   const writeTimers = (patch) => {
     const state = getState();
@@ -446,11 +580,10 @@ export function installBuzzers({ getState: readState, persist: save, applyIncorr
     if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) return;
     const state = getState();
     if (state.mode !== 'play' || !allowsTeamBuzz(state)) return;
+    if (event.repeat) return;
     if (buzz.phase === 'window' || buzz.phase === 'answering') return;
     event.preventDefault();
-    buzz = openBuzzWindow(buzz, timersOf(state), Date.now(), state.teams.length);
-    bannerText = 'Buzzing is open.';
-    syncView();
+    openBuzzingNow('key-b');
   });
 
   window.setInterval(() => {
@@ -472,12 +605,12 @@ export function installBuzzers({ getState: readState, persist: save, applyIncorr
       if (!allowsTeamBuzz(state)) return;
       if (buzz.phase === 'answering' && teamIndex === buzz.winner) {
         if (direction < 0) {
-          buzz = markIncorrect(buzz, teamIndex, timersOf(state), Date.now(), state.teams.length);
+          assignBuzz(markIncorrect(buzz, teamIndex, timersOf(state), Date.now(), state.teams.length), 'wrong');
           bannerText = buzz.phase === 'window'
             ? `${teamLabel(state, teamIndex)} is locked out. Buzzing is open again.`
             : `${teamLabel(state, teamIndex)} is locked out.`;
         } else {
-          buzz = markCorrect(buzz);
+          assignBuzz(markCorrect(buzz), 'right');
           bannerText = `${teamLabel(state, teamIndex)} is correct.`;
         }
         syncView();

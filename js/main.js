@@ -474,6 +474,16 @@ function boot() {
       persist();
       updateScores(state);
     },
+    applyScore(teamIndex, direction) {
+      if (!changeScore(state, teamIndex, direction)) return false;
+      persist();
+      updateScores(state);
+      buzz.afterScore(teamIndex, direction);
+      return true;
+    },
+    closeClue() {
+      leaveClue();
+    },
   });
   onAfterRender(() => buzz.sync());
   render(state);

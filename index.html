@@ -117,6 +117,9 @@
       <p class="buzz-code" id="buzz-code" aria-label="Room code"></p>
       <canvas id="buzz-qr" width="180" height="180" aria-label="QR code for the phone buzzer"></canvas>
       <a id="buzz-url" class="buzz-url" href="buzz.html"></a>
+      <p class="help">Host phone PIN <strong id="buzz-pin"></strong>. Scan this second code, then type the PIN.</p>
+      <canvas id="host-qr" width="180" height="180" aria-label="QR code for the host phone"></canvas>
+      <a id="host-url" class="buzz-url" href="host.html"></a>
       <ul id="buzz-links" class="buzz-links"></ul>
       <fieldset class="timer-settings">
         <legend>Timers</legend>
@@ -138,6 +141,13 @@
       <p class="help">Phones are optional. The team buttons on this screen still change the score.</p>
       <button id="buzz-details" class="btn" type="button">Connection details</button>
       <pre id="buzz-debug" class="link-debug" hidden></pre>
+      <details id="buzz-trace-panel" hidden>
+        <summary>Debug log</summary>
+        <pre id="buzz-trace" class="link-debug"></pre>
+        <button id="buzz-trace-copy" class="btn" type="button">Copy log</button>
+        <button id="buzz-trace-download" class="btn" type="button">Download log</button>
+        <button id="buzz-trace-collect" class="btn" type="button">Collect phone logs</button>
+      </details>
     </dialog>
 
     <dialog id="editor" aria-labelledby="editor-title">

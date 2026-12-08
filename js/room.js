@@ -134,8 +134,8 @@ export function transportMode() {
   return params.get('bus') === 'local' ? 'local' : 'peer';
 }
 
-export function joinUrl(code) {
-  const url = new URL('buzz.html', window.location.href);
+function pageUrl(page, code) {
+  const url = new URL(page, window.location.href);
   url.search = '';
   url.searchParams.set('room', code);
   const current = new URLSearchParams(window.location.search);
@@ -145,6 +145,14 @@ export function joinUrl(code) {
   if (current.get('tp')) url.searchParams.set('tp', current.get('tp'));
   if (current.get('debug') === '1') url.searchParams.set('debug', '1');
   return url.toString();
+}
+
+export function joinUrl(code) {
+  return pageUrl('buzz.html', code);
+}
+
+export function hostUrl(code) {
+  return pageUrl('host.html', code);
 }
 
 function channelName(code) {

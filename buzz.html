@@ -27,6 +27,12 @@
       <button class="phone-join" type="submit">Join</button>
     </form>
     <button id="phone-buzz" class="phone-buzz" type="button" disabled>BUZZ</button>
+    <details id="phone-trace-panel" hidden>
+      <summary>Debug log</summary>
+      <pre id="phone-trace" class="link-debug"></pre>
+      <button id="phone-trace-copy" class="phone-details" type="button">Copy log</button>
+      <button id="phone-trace-download" class="phone-details" type="button">Download log</button>
+    </details>
   </main>
   <script src="vendor/peerjs.min.js"></script>
   <script type="module" src="js/buzz-phone.js"></script>

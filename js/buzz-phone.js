@@ -2,6 +2,7 @@
  * Phone buzzer. The early-press lockout is timed on the phone so the
  * button reacts immediately, and the host rejects those presses too.
  */
+import { mountTrace, trace, traceText } from './buzz-trace.js';
 import { mountLinkDebug, startLocalPhone, startPeerPhone, transportMode } from './room.js';
 
 const params = new URLSearchParams(window.location.search);
@@ -95,19 +96,22 @@ function onBuzz() {
   if (clueOpen && !hostOpen && earlyMs > 0) {
     earlyUntil = now + earlyMs;
     paint('too-early');
-    link?.send({ type: 'early' });
+    link?.send({ type: 'early', sentAt: now });
+    trace('send', 'early');
     return;
   }
   if (now < earlyUntil) {
     if (earlyMs > 0) {
       earlyUntil = now + earlyMs;
-      link?.send({ type: 'early' });
+      link?.send({ type: 'early', sentAt: now });
+      trace('send', 'early-restart');
     }
     paint('too-early');
     return;
   }
   if (snapshot?.status !== 'open') return;
-  link?.send({ type: 'buzz' });
+  link?.send({ type: 'buzz', sentAt: Date.now() });
+  trace('send', 'buzz');
 }
 
 function onHost(payload) {
@@ -116,7 +120,15 @@ function onHost(payload) {
     joined = false;
     return;
   }
+  if (payload.type === 'log-request') {
+    link?.send({ type: 'log', text: traceText().split('\n').slice(-80).join('\n') });
+    return;
+  }
   if (payload.type !== 'state') return;
+  const clueChanged = snapshot && payload.clueKey !== snapshot.clueKey;
+  const changed = !snapshot || snapshot.phase !== payload.phase || snapshot.status !== payload.status || clueChanged;
+  if (changed) trace('recv', `phase=${payload.phase} status=${payload.status} clue=${payload.clueKey || ''}`);
+  if (clueChanged) earlyUntil = 0;
   snapshot = payload;
   if (Number.isFinite(payload.earlyLockoutSeconds)) earlyMs = Math.round(payload.earlyLockoutSeconds * 1000);
   if (payload.status === 'too-early' && earlyMs > 0) earlyUntil = Math.max(earlyUntil, Date.now() + earlyMs);
@@ -139,6 +151,7 @@ function boot() {
   const hooks = {
     onMessage: onHost,
     onStatus: (kind, detail) => {
+      trace('link', kind + (detail ? ` ${detail}` : ''));
       if (kind === 'ready') {
         retryButton.hidden = true;
         link?.send({ type: 'hello' });
@@ -165,9 +178,26 @@ function boot() {
   }
 }
 
-buzzButton.addEventListener('click', onBuzz);
+let lastPress = 0;
+buzzButton.addEventListener('pointerdown', (event) => {
+  if (event.pointerType === 'mouse' && event.button !== 0) return;
+  const now = Date.now();
+  if (now - lastPress < 250) return;
+  lastPress = now;
+  onBuzz();
+});
+buzzButton.addEventListener('click', (event) => {
+  if (event.detail !== 0) return;
+  onBuzz();
+});
 retryButton.addEventListener('click', boot);
 mountLinkDebug(document.getElementById('phone-details'), document.getElementById('phone-log'));
+mountTrace({
+  panel: document.getElementById('phone-trace-panel'),
+  output: document.getElementById('phone-trace'),
+  copy: document.getElementById('phone-trace-copy'),
+  download: document.getElementById('phone-trace-download'),
+});
 nameForm.addEventListener('submit', (event) => {
   event.preventDefault();
   const name = nameInput.value.trim();

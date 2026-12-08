@@ -15,6 +15,7 @@ import {
   receiveBuzz,
   startAnswerClock,
   tickBuzz,
+  acceptBuzzToggle,
 } from '../js/buzzer.js';
 
 const timers = normalizeTimers(null);
@@ -99,5 +100,31 @@ assert.equal(defaults[1].username, 'openrelayproject');
 const custom = iceServersFromLocation('?turn=turn:example:443&tu=user&tp=pass');
 assert.deepEqual(custom[1], { urls: ['turn:example:443'], username: 'user', credential: 'pass' });
 assert.equal(custom[0].urls, 'stun:stun.l.google.com:19302');
+
+const blockedToggle = acceptBuzzToggle(1000, 1200);
+assert.equal(blockedToggle.accept, false);
+const allowedToggle = acceptBuzzToggle(blockedToggle.at, 1000 + 700);
+assert.equal(allowedToggle.accept, true);
+
+let windowBuzz = openBuzzWindow(freshBuzz(), timers, 1000, 2);
+let stepped = tickBuzz(windowBuzz, timers, 1200, 2);
+assert.equal(stepped.event, null);
+assert.equal(stepped.buzz.phase, 'window');
+stepped = tickBuzz(stepped.buzz, timers, 1000 + 5000, 2);
+assert.equal(stepped.event.type, 'buzz-expired');
+assert.equal(stepped.buzz.phase, 'closed');
+stepped = tickBuzz(stepped.buzz, timers, 1000 + 5200, 2);
+assert.equal(stepped.event, null);
+assert.equal(stepped.buzz.phase, 'closed');
+
+const wonBuzz = receiveBuzz(openBuzzWindow(freshBuzz(), timers, 0, 2), 0, 100);
+const answeringBuzz = startAnswerClock(wonBuzz.buzz, timers, 100);
+let afterAnswer = tickBuzz(answeringBuzz, timers, 100 + 5000, 2);
+assert.equal(afterAnswer.event.type, 'time-up');
+assert.equal(afterAnswer.buzz.phase, 'window');
+assert.ok(afterAnswer.buzz.lockedOut.includes(0));
+afterAnswer = tickBuzz(afterAnswer.buzz, timers, 100 + 5200, 2);
+assert.equal(afterAnswer.event, null);
+assert.equal(afterAnswer.buzz.phase, 'window');
 
 console.log('buzzer tests passed');

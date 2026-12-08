@@ -121,6 +121,22 @@ h1 {
   text-decoration: underline;
 }
 
+.host-actions {
+  width: min(100%, 28rem);
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: 0.4rem;
+}
+
+.host-actions button, .phone-join {
+  font: inherit;
+  border-radius: 10px;
+  border: 1px solid #8ea4d8;
+  background: #16285f;
+  color: white;
+  padding: 0.7rem 0.4rem;
+}
+
 .link-debug {
   width: min(100%, 28rem);
   max-height: 7.5rem;

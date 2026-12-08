@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="dark">
+  <title>Host · Jeopardy Game</title>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="buzz.css">
+</head>
+<body>
+  <main class="phone">
+    <p class="phone-kicker" id="host-room">Host</p>
+    <form id="host-pin-form" class="phone-name">
+      <label>Host PIN from the laptop
+        <input id="host-pin" inputmode="numeric" maxlength="4" autocomplete="off">
+      </label>
+      <button class="phone-join" type="submit">Unlock</button>
+    </form>
+    <h1 id="host-status">Enter the PIN</h1>
+    <p id="host-detail" class="phone-detail"></p>
+    <div id="host-meter" class="phone-meter" hidden>
+      <div class="phone-meter-fill" id="host-meter-fill"></div>
+    </div>
+    <button id="host-open" class="phone-buzz" type="button" disabled>Open buzzing</button>
+    <div class="host-actions">
+      <button id="host-right" type="button" disabled>Right</button>
+      <button id="host-wrong" type="button" disabled>Wrong</button>
+      <button id="host-close" type="button" disabled>Close</button>
+    </div>
+    <details id="host-trace-panel" hidden>
+      <summary>Debug log</summary>
+      <pre id="host-trace" class="link-debug"></pre>
+      <button id="host-trace-copy" class="phone-details" type="button">Copy log</button>
+      <button id="host-trace-download" class="phone-details" type="button">Download log</button>
+    </details>
+  </main>
+  <script src="vendor/peerjs.min.js"></script>
+  <script type="module" src="js/host-remote.js"></script>
+</body>
+</html>
