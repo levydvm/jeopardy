@@ -1405,3 +1405,15 @@ body.is-presenting .skip {
 .timer-field input { width: 5rem; }
 
 body.is-editing #open-buzzers { display: none; }
+
+.link-debug {
+  max-height: 8rem;
+  overflow: auto;
+  margin: 0.4rem 0 0;
+  padding: 0.4rem 0.5rem;
+  border-radius: 8px;
+  background: #0d1842;
+  color: var(--muted);
+  font: 0.75rem/1.35 ui-monospace, monospace;
+  white-space: pre-wrap;
+}

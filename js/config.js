@@ -23,3 +23,38 @@ export const DRIVE_FOLDER_NAME = 'Jeopardy Games';
 export function configuredClientId() {
   return typeof GOOGLE_CLIENT_ID === 'string' ? GOOGLE_CLIENT_ID.trim() : '';
 }
+
+/**
+ * Temporary test relay. These Metered Open Relay credentials are public and
+ * shared, and the service can shut them off. Google STUN stays first.
+ * Swap the TURN server without a code change by opening the host as
+ * ?turn=turn:host:443&tu=USER&tp=PASS (repeat turn= for more URLs).
+ * A Cloudflare TURN worker is not set up.
+ */
+export const ICE_SERVERS = [
+  { urls: 'stun:stun.l.google.com:19302' },
+  {
+    urls: [
+      'turn:openrelay.metered.ca:80',
+      'turn:openrelay.metered.ca:443',
+      'turn:openrelay.metered.ca:443?transport=tcp',
+    ],
+    username: 'openrelayproject',
+    credential: 'openrelayproject',
+  },
+];
+
+export function iceServersFromLocation(search = '') {
+  const params = new URLSearchParams(search.startsWith('?') || search === '' ? search : `?${search}`);
+  const turns = params.getAll('turn').map((value) => value.trim()).filter(Boolean);
+  if (!turns.length) {
+    return ICE_SERVERS.map((server) => ({
+      ...server,
+      urls: Array.isArray(server.urls) ? server.urls.slice() : server.urls,
+    }));
+  }
+  return [
+    { urls: 'stun:stun.l.google.com:19302' },
+    { urls: turns, username: params.get('tu') || '', credential: params.get('tp') || '' },
+  ];
+}

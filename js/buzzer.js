@@ -157,6 +157,7 @@ export function phoneStatus(buzz, teamIndex, clueOpen, dailyDouble) {
   if (buzz.lockedOut.includes(teamIndex)) return 'locked-out';
   if (buzz.phase === 'window') return 'open';
   if (buzz.winner === teamIndex && (buzz.phase === 'answering' || buzz.phase === 'closed')) return 'you';
+  if (buzz.phase === 'closed') return 'closed';
   if (buzz.phase === 'answering' || buzz.signaledTeam === teamIndex) return 'other';
   return 'waiting';
 }

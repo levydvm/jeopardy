@@ -23,6 +23,7 @@ import {
   joinUrl,
   loadRoomCode,
   makeRoomCode,
+  mountLinkDebug,
   saveRoomCode,
   startLocalHost,
   startPeerHost,
@@ -215,6 +216,10 @@ function setStatus(text) {
   statusNode.textContent = text;
 }
 
+const TAKEN_DELAYS = [1000, 2000, 4000];
+let takenTries = 0;
+let takenTimer = 0;
+
 function ensureRoom() {
   if (room) return;
   roomCode = loadRoomCode() || makeRoomCode();
@@ -222,12 +227,27 @@ function ensureRoom() {
   const hooks = {
     onMessage: onPhoneMessage,
     onStatus: (kind, detail) => {
-      if (kind === 'ready') setStatus('Room is open. Phones can join.');
-      else if (kind === 'taken') {
+      if (kind === 'ready') {
+        takenTries = 0;
+        setStatus('Room is open. Phones can join.');
+      } else if (kind === 'taken') {
+        if (takenTimer) return;
         room?.close();
         room = null;
+        const delay = TAKEN_DELAYS[takenTries];
+        if (delay) {
+          takenTries += 1;
+          setStatus(`Room code is still registered. Retrying the same code in ${delay / 1000}s…`);
+          takenTimer = window.setTimeout(() => {
+            takenTimer = 0;
+            ensureRoom();
+          }, delay);
+          return;
+        }
+        takenTries = 0;
         roomCode = makeRoomCode();
         saveRoomCode(roomCode);
+        setStatus('That code stayed busy. A new room code is ready.');
         ensureRoom();
       } else if (kind === 'reconnecting') setStatus('Reconnecting the buzzer room…');
       else if (kind === 'error') setStatus(detail || 'Buzzers are unavailable on this network.');
@@ -372,6 +392,8 @@ export function installBuzzers({ getState: readState, persist: save, applyIncorr
     syncView();
   });
   document.getElementById('buzz-panel-close').addEventListener('click', () => panel.close());
+  mountLinkDebug(document.getElementById('buzz-details'), document.getElementById('buzz-debug'));
+  if (loadRoomCode()) ensureRoom();
   openBuzzing.addEventListener('click', () => {
     const state = getState();
     if (!allowsTeamBuzz(state) || buzz.phase === 'window' || buzz.phase === 'answering') return;
