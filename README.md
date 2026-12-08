@@ -95,6 +95,8 @@ Timers follow the show unless you change them in the Buzzers panel: 5 seconds to
 
 Buzzing while the clue is up, before the host opens the window, locks that phone for 0.25 seconds and shows **Too early**. Another press while it says Too early starts that lockout again and tells the host. The phone keeps this clock so the button can react immediately, and the host also rejects a buzz from a team that is still locked, so an early press cannot win. Set the lockout to 0 to turn it off. These settings are saved with the game. Old saves that have no timer fields load with the defaults.
 
+The laptop also shows a host-phone QR and a 4-digit PIN. On that phone, hold **Open buzzing** while you read the clue and release at the end; contestant phones buzz on the first touch. **Right** scores the buzzed team and closes the clue. **Wrong** deducts and reopens buzzing for everyone else. Add `?debug=1` for a log you can copy or download.
+
 Phones talk to the host with WebRTC through PeerJS’s free public broker. The page also asks a public TURN relay (Metered Open Relay, a temporary shared test service) to carry the buzz when a direct path fails, which is common between a phone and a laptop on the same home Wi-Fi. Replace that relay by opening the host as `?turn=turn:your-server:443&tu=USER&tp=PASS`. **Connection details** on the host panel and the phone (or `?debug=1`) shows the broker, ICE state, and whether the path was host, srflx, or relay. The score buttons on the host screen still work with no phones connected. Refreshing the host keeps the game and the room code and tries that same code again before making a new one. Phones should reload the join link to reconnect.
 
 ## Local preview
