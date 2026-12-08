@@ -2,6 +2,7 @@
  * Run with: node tests/buzzer.test.mjs
  */
 import assert from 'node:assert/strict';
+import { iceServersFromLocation } from '../js/config.js';
 import { normalizeTimers } from '../js/timers.js';
 import {
   allowsTeamBuzz,
@@ -10,6 +11,7 @@ import {
   markIncorrect,
   noteEarlyBuzz,
   openBuzzWindow,
+  phoneStatus,
   receiveBuzz,
   startAnswerClock,
   tickBuzz,
@@ -83,5 +85,19 @@ const normal = {
   categories: [{ clues: [{ dailyDouble: false }] }],
 };
 assert.equal(allowsTeamBuzz(normal), true);
+
+const closedBuzz = { ...freshBuzz(), phase: 'closed' };
+assert.equal(phoneStatus(closedBuzz, 1, true, false), 'closed');
+const won = { ...freshBuzz(), phase: 'closed', winner: 0 };
+assert.equal(phoneStatus(won, 0, true, false), 'you');
+assert.equal(phoneStatus(won, 1, true, false), 'closed');
+
+const defaults = iceServersFromLocation('');
+assert.equal(defaults[0].urls, 'stun:stun.l.google.com:19302');
+assert.ok(defaults[1].urls.includes('turn:openrelay.metered.ca:443?transport=tcp'));
+assert.equal(defaults[1].username, 'openrelayproject');
+const custom = iceServersFromLocation('?turn=turn:example:443&tu=user&tp=pass');
+assert.deepEqual(custom[1], { urls: ['turn:example:443'], username: 'user', credential: 'pass' });
+assert.equal(custom[0].urls, 'stun:stun.l.google.com:19302');
 
 console.log('buzzer tests passed');

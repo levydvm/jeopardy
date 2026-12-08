@@ -111,3 +111,25 @@ h1 {
 .phone-buzz.is-you { background: #14532d; color: #bbf7d0; }
 .phone-buzz.is-early { background: #7f1d1d; color: #fecaca; }
 .phone-buzz.is-other, .phone-buzz.is-locked { background: #3f3f46; color: #d4d4d8; }
+
+.phone-retry, .phone-details {
+  border: 0;
+  background: transparent;
+  color: var(--gold);
+  font: inherit;
+  font-size: 0.95rem;
+  text-decoration: underline;
+}
+
+.link-debug {
+  width: min(100%, 28rem);
+  max-height: 7.5rem;
+  overflow: auto;
+  margin: 0;
+  padding: 0.4rem 0.5rem;
+  border-radius: 8px;
+  background: #0d1842;
+  color: var(--muted);
+  font: 0.75rem/1.35 ui-monospace, monospace;
+  white-space: pre-wrap;
+}

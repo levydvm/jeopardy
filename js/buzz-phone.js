@@ -2,7 +2,7 @@
  * Phone buzzer. The early-press lockout is timed on the phone so the
  * button reacts immediately, and the host rejects those presses too.
  */
-import { startLocalPhone, startPeerPhone, transportMode } from './room.js';
+import { mountLinkDebug, startLocalPhone, startPeerPhone, transportMode } from './room.js';
 
 const params = new URLSearchParams(window.location.search);
 const roomCode = (params.get('room') || '').toUpperCase();
@@ -13,6 +13,7 @@ const teamsNode = document.getElementById('phone-teams');
 const nameForm = document.getElementById('phone-name-form');
 const nameInput = document.getElementById('phone-name');
 const buzzButton = document.getElementById('phone-buzz');
+const retryButton = document.getElementById('phone-retry');
 const meter = document.getElementById('phone-meter');
 const meterFill = document.getElementById('phone-meter-fill');
 
@@ -24,6 +25,7 @@ const COPY = {
   other: ['Too late', 'Another team buzzed first.'],
   'locked-out': ['Locked out', 'You cannot buzz for this clue.'],
   'too-early': ['Too early', 'Wait a moment, then you can buzz.'],
+  closed: ['Buzzing is closed', 'Wait for the host to open buzzing again.'],
   error: ['Can’t connect', 'Check the room code and try again.'],
 };
 
@@ -32,7 +34,8 @@ let snapshot = null;
 let earlyMs = 250;
 let earlyUntil = 0;
 let joined = false;
-const savedTeam = sessionStorage.getItem('jeopardy-buzz-team');
+let savedTeam = sessionStorage.getItem('jeopardy-buzz-team');
+let reconnectTimer = 0;
 
 roomLabel.textContent = roomCode ? `Room ${roomCode}` : 'Missing room code';
 
@@ -40,7 +43,8 @@ function paint(status) {
   const [title, detail] = COPY[status] || COPY.waiting;
   statusNode.textContent = title;
   detailNode.textContent = detail;
-  buzzButton.className = `phone-buzz is-${status === 'too-early' ? 'early' : status === 'locked-out' ? 'locked' : status}`;
+  const tone = status === 'too-early' ? 'early' : status === 'locked-out' || status === 'closed' ? 'locked' : status;
+  buzzButton.className = `phone-buzz is-${tone}`;
   const clueOpen = Boolean(snapshot?.clueOpen) && !snapshot?.dailyDouble;
   const canPressEarly = clueOpen && earlyMs > 0 && status === 'waiting' && joined;
   const canBuzz = status === 'open' && joined;
@@ -71,7 +75,10 @@ function renderTeams() {
 
 function join(teamIndex, name) {
   joined = true;
-  if (teamIndex != null) sessionStorage.setItem('jeopardy-buzz-team', String(teamIndex));
+  if (teamIndex != null) {
+    savedTeam = String(teamIndex);
+    sessionStorage.setItem('jeopardy-buzz-team', savedTeam);
+  }
   if (snapshot?.teams?.length) renderTeams();
   link?.send({ type: 'join', teamIndex, name });
 }
@@ -92,6 +99,10 @@ function onBuzz() {
     return;
   }
   if (now < earlyUntil) {
+    if (earlyMs > 0) {
+      earlyUntil = now + earlyMs;
+      link?.send({ type: 'early' });
+    }
     paint('too-early');
     return;
   }
@@ -118,6 +129,9 @@ function onHost(payload) {
 }
 
 function boot() {
+  window.clearTimeout(reconnectTimer);
+  link?.close();
+  link = null;
   if (!/^[A-Z2-9]{4}$/.test(roomCode)) {
     statusNode.textContent = 'Missing room code';
     return;
@@ -126,15 +140,17 @@ function boot() {
     onMessage: onHost,
     onStatus: (kind, detail) => {
       if (kind === 'ready') {
+        retryButton.hidden = true;
         link?.send({ type: 'hello' });
         if (savedTeam != null && savedTeam !== '') join(Number(savedTeam));
-        paint('waiting');
+        paint(snapshot ? currentStatus() : 'waiting');
       } else if (kind === 'disconnected') {
         paint('connecting');
-        window.setTimeout(() => { if (!snapshot) boot(); }, 1200);
+        reconnectTimer = window.setTimeout(boot, 1200);
       } else if (kind === 'error') {
         statusNode.textContent = 'Can’t connect';
-        detailNode.textContent = detail || '';
+        detailNode.textContent = detail || 'Check the room code and try again.';
+        retryButton.hidden = false;
       }
     },
   };
@@ -142,13 +158,16 @@ function boot() {
     ? startLocalPhone(roomCode, hooks)
     : startPeerPhone(roomCode, hooks);
   if (transportMode() === 'local') {
+    retryButton.hidden = true;
     link.send({ type: 'hello' });
     if (savedTeam != null && savedTeam !== '') join(Number(savedTeam));
-    paint('waiting');
+    paint(snapshot ? currentStatus() : 'waiting');
   }
 }
 
 buzzButton.addEventListener('click', onBuzz);
+retryButton.addEventListener('click', boot);
+mountLinkDebug(document.getElementById('phone-details'), document.getElementById('phone-log'));
 nameForm.addEventListener('submit', (event) => {
   event.preventDefault();
   const name = nameInput.value.trim();
