@@ -3,7 +3,7 @@
  */
 import assert from 'node:assert/strict';
 import { iceServersFromLocation } from '../js/config.js';
-import { normalizeTimers } from '../js/timers.js';
+import { normalizeTimers, timerOn } from '../js/timers.js';
 import {
   allowsTeamBuzz,
   freshBuzz,
@@ -23,6 +23,21 @@ assert.equal(timers.buzzSeconds, 5);
 assert.equal(timers.answerSeconds, 5);
 assert.equal(timers.dailyDoubleSeconds, 15);
 assert.equal(timers.earlyLockoutSeconds, 0.25);
+assert.equal(timers.finalSeconds, 30);
+assert.equal(timers.buzzEnabled, true);
+assert.equal(timers.answerEnabled, true);
+assert.equal(timers.finalEnabled, true);
+assert.equal(timers.soundEnabled, false);
+assert.equal(timers.themeShow, false);
+assert.equal(timers.showCountdown, true);
+assert.equal(timerOn(timers, 'buzzEnabled'), true);
+assert.equal(timerOn({ ...timers, buzzEnabled: false }, 'buzzEnabled'), false);
+assert.equal(timerOn({ ...timers, enabled: false }, 'answerEnabled'), false);
+const quiet = openBuzzWindow(freshBuzz(), { ...timers, buzzEnabled: false }, 0, 2);
+assert.equal(quiet.phase, 'window');
+assert.equal(quiet.deadline, 0);
+const noAnswer = startAnswerClock({ ...quiet, phase: 'answering', winner: 0 }, { ...timers, answerEnabled: false }, 0);
+assert.equal(noAnswer.deadline, 0);
 assert.equal(timers.autoMarkOnTimeout, false);
 assert.equal(normalizeTimers({}).earlyLockoutSeconds, 0.25);
 assert.equal(normalizeTimers({ earlyLockoutSeconds: 0 }).earlyLockoutSeconds, 0);

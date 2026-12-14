@@ -66,7 +66,7 @@ export function openBuzzWindow(buzz, timers, now, teamCount) {
   if (remainingTeams(buzz.lockedOut, teamCount) === 0) {
     return { ...buzz, phase: 'closed', winner: null, deadline: 0, totalMs: 0 };
   }
-  if (!timers.enabled) {
+  if (!timers.enabled || timers.buzzEnabled === false) {
     return { ...buzz, phase: 'window', winner: null, deadline: 0, totalMs: 0 };
   }
   const totalMs = timers.buzzSeconds * 1000;
@@ -88,7 +88,7 @@ export function receiveBuzz(buzz, teamIndex, now = 0) {
 }
 
 export function startAnswerClock(buzz, timers, now) {
-  if (!timers.enabled) return { ...buzz, deadline: 0, totalMs: 0 };
+  if (!timers.enabled || timers.answerEnabled === false) return { ...buzz, deadline: 0, totalMs: 0 };
   const totalMs = timers.answerSeconds * 1000;
   return { ...buzz, deadline: now + totalMs, totalMs };
 }
