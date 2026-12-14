@@ -45,7 +45,6 @@ import {
   showEditor,
   onAfterRender,
   showWarning,
-  syncFullscreenButton,
   updateRowPoints,
   updateScores,
   updateStatus,
@@ -136,12 +135,12 @@ function releaseFullscreen(wasPresenting) {
 }
 
 function exitPresentation() {
-  if (!state.presenting) return;
-  setPresenting(state, false);
+  if (state.mode !== 'play' && !state.presenting) return;
+  setMode(state, 'edit');
   persist();
   render(state);
   releaseFullscreen(true);
-  nodes.presentButton.focus();
+  nodes.editModeButton?.focus();
 }
 
 function onTitleInput() {
@@ -254,36 +253,24 @@ function onReveal() {
   paintClue(state);
 }
 
-function onMode() {
+async function enterPlay() {
   if (isClueOpen() || isEditorOpen()) return;
-  const wasPresenting = state.presenting;
-  setMode(state, state.mode === 'edit' ? 'play' : 'edit');
-  persist();
-  render(state);
-  releaseFullscreen(wasPresenting);
-  nodes.modeButton.focus();
-}
-
-function onPresent() {
-  if (isEditorOpen()) return;
-  if (state.presenting) {
-    exitPresentation();
-    return;
+  if (!(state.mode === 'play' && state.presenting)) {
+    setPresenting(state, true);
+    persist();
+    render(state);
   }
-  setPresenting(state, true);
-  persist();
-  render(state);
-  if (state.openClue) showClue(state);
-  nodes.presentButton.focus();
-}
-
-async function onFullscreen() {
   try {
-    if (document.fullscreenElement) await document.exitFullscreen();
-    else await document.documentElement.requestFullscreen();
+    if (!document.fullscreenElement) await document.documentElement.requestFullscreen();
   } catch {
-    // Fullscreen can be refused without a user gesture or in a blocked iframe.
+    // The browser refused fullscreen. Stay in presentation.
   }
+}
+
+function onEscape(event) {
+  if (event.key !== 'Escape') return;
+  if (document.querySelector('dialog[open]')) return;
+  if (state.presenting || state.mode === 'play') exitPresentation();
 }
 
 function onRestart() {
@@ -375,12 +362,6 @@ function onCommitWager() {
   buzz.sync();
 }
 
-function onEscape(event) {
-  if (event.key !== 'Escape') return;
-  if (nodes.editor.open || nodes.clueDialog.open) return;
-  if (state.presenting) exitPresentation();
-}
-
 function onClueKeydown(event) {
   if (event.key !== 'Enter' || !state.openClue || state.openClue.answerVisible) return;
   if ((state.openClue.stage || 'clue') !== 'clue') return;
@@ -419,10 +400,18 @@ function bind() {
   document.addEventListener('click', onScoreClick);
   nodes.revealButton.addEventListener('click', onReveal);
   nodes.closeClue.addEventListener('click', leaveClue);
-  nodes.modeButton.addEventListener('click', onMode);
-  nodes.presentButton.addEventListener('click', onPresent);
-  nodes.fullscreenButton.addEventListener('click', onFullscreen);
-  document.addEventListener('fullscreenchange', syncFullscreenButton);
+  nodes.editModeButton?.addEventListener('click', exitPresentation);
+  nodes.playModeButton?.addEventListener('click', enterPlay);
+  nodes.exitPlayButton?.addEventListener('click', exitPresentation);
+  document.getElementById('open-settings')?.addEventListener('click', () => {
+    const dialog = document.getElementById('settings-dialog');
+    if (dialog && !dialog.open) dialog.showModal();
+  });
+  document.getElementById('settings-close')?.addEventListener('click', () => {
+    document.getElementById('settings-dialog')?.close();
+  });
+  const debugSection = document.getElementById('settings-debug');
+  if (debugSection) debugSection.hidden = new URLSearchParams(location.search).get('debug') !== '1';
   nodes.restart.addEventListener('click', onRestart);
   nodes.blank.addEventListener('click', onBlank);
   nodes.example.addEventListener('click', onExample);
@@ -491,7 +480,6 @@ function boot() {
     getState: () => state,
     replaceGame,
   });
-  syncFullscreenButton();
   if (state.openClue) showClue(state);
   persist();
 }
