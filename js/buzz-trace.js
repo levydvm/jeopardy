@@ -18,6 +18,13 @@ export function traceText() {
 }
 
 export function mountTrace({ panel, output, copy, download, collect }) {
+  // `collect` may be the button or the click handler for #buzz-trace-collect.
+  let collectButton = collect;
+  let onCollect = null;
+  if (typeof collect === 'function') {
+    onCollect = collect;
+    collectButton = document.getElementById('buzz-trace-collect');
+  }
   const debug = new URLSearchParams(window.location.search).get('debug') === '1';
   if (panel) panel.hidden = !debug;
   const paint = () => {
@@ -42,5 +49,5 @@ export function mountTrace({ panel, output, copy, download, collect }) {
     link.click();
     URL.revokeObjectURL(url);
   });
-  collect?.addEventListener('click', collect);
+  if (collectButton && onCollect) collectButton.addEventListener('click', onCollect);
 }
