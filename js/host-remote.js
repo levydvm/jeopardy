@@ -47,7 +47,9 @@ function paint() {
     statusNode.textContent = 'Waiting for a clue';
     detailNode.textContent = 'Open a clue on the laptop or use Close after one is up.';
   }
-  const showMeter = snapshot.phase === 'window' || snapshot.phase === 'answering';
+  const showMeter = snapshot.showCountdown !== false && snapshot.secondsLeft != null && (
+    snapshot.phase === 'window' || snapshot.phase === 'answering' || snapshot.phase === 'idle'
+  );
   meter.hidden = !showMeter;
   if (showMeter) {
     const fraction = Number.isFinite(snapshot.fraction) ? snapshot.fraction : 1;

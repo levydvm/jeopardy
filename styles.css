@@ -634,6 +634,22 @@ dialog h2 {
   white-space: pre-wrap;
 }
 
+body.is-show-theme #clue {
+  background:
+    radial-gradient(800px 400px at 50% 0%, rgba(40, 80, 220, 0.35), transparent 60%),
+    #060ce9;
+}
+
+body.is-show-theme .clue-text,
+body.is-show-theme .answer-text {
+  font-family: "Libre Baskerville", "Palatino Linotype", Palatino, Georgia, serif;
+  font-weight: 700;
+  color: #fff;
+  text-transform: uppercase;
+  letter-spacing: 0.01em;
+  text-shadow: 0 2px 0 rgba(0, 0, 20, 0.45);
+}
+
 .answer-text {
   color: var(--gold);
   font-weight: 700;
@@ -1416,4 +1432,15 @@ body.is-editing #open-buzzers { display: none; }
   color: var(--muted);
   font: 0.75rem/1.35 ui-monospace, monospace;
   white-space: pre-wrap;
+}
+
+body.is-show-theme:not(.is-editing) .category-label {
+  font-family: Oswald, "Arial Narrow", "Franklin Gothic Medium", sans-serif;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+
+body.is-show-theme:not(.is-editing) .cell .value {
+  color: #ffd76a;
+  text-shadow: 0 1px 0 rgba(0, 0, 0, 0.35);
 }

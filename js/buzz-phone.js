@@ -51,7 +51,9 @@ function paint(status) {
   const canBuzz = status === 'open' && joined;
   buzzButton.disabled = !(canBuzz || canPressEarly || (status === 'too-early' && earlyMs > 0));
   const seconds = snapshot?.secondsLeft;
-  const showMeter = snapshot && (snapshot.phase === 'window' || snapshot.phase === 'answering') && seconds != null;
+  const showMeter = snapshot && snapshot.showCountdown !== false && seconds != null && (
+    snapshot.phase === 'window' || snapshot.phase === 'answering' || snapshot.phase === 'idle'
+  );
   meter.hidden = !showMeter;
   if (showMeter) {
     const fraction = Number.isFinite(snapshot.fraction) ? snapshot.fraction : 1;

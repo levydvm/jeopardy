@@ -19,7 +19,8 @@ import {
   tickBuzz,
 } from './buzzer.js';
 import { teamLabel } from './game.js';
-import { normalizeTimers } from './timers.js';
+import { normalizeTimers, timerOn } from './timers.js';
+import { configureSounds, playCue, unlockSounds } from './sounds.js';
 import { mountTrace, trace } from './buzz-trace.js';
 import {
   hostUrl,
@@ -53,6 +54,16 @@ const answerSeconds = document.getElementById('timers-answer');
 const ddSeconds = document.getElementById('timers-dd');
 const autoMark = document.getElementById('timers-auto');
 const earlySeconds = document.getElementById('timers-early');
+const buzzEnabled = document.getElementById('timers-buzz-on');
+const answerEnabled = document.getElementById('timers-answer-on');
+const ddEnabled = document.getElementById('timers-dd-on');
+const finalEnabled = document.getElementById('timers-final-on');
+const finalSeconds = document.getElementById('timers-final');
+const soundEnabled = document.getElementById('sound-enabled');
+const soundVolume = document.getElementById('sound-volume');
+const showCountdown = document.getElementById('show-countdown');
+const themeShow = document.getElementById('theme-show');
+const startFinalBtn = document.getElementById('start-final');
 
 let getState = () => null;
 let persist = () => {};
@@ -68,6 +79,9 @@ let hostPin = '';
 let ddDeadline = 0;
 let ddTotal = 0;
 let ddSignaled = false;
+let finalDeadline = 0;
+let finalTotal = 0;
+let finalSignaled = false;
 let bannerText = '';
 
 function timersOf(state) {
@@ -124,11 +138,15 @@ function publicState(state, teamIndex) {
     fraction: clockFraction(state),
     clueKey,
     canScore: buzz.phase === 'answering' || buzz.signaledTeam != null,
+    showCountdown: timersOf(state).showCountdown !== false,
   };
 }
 
 function clockFraction(state) {
   const now = Date.now();
+  if (finalDeadline && finalTotal && !finalSignaled) {
+    return Math.max(0, Math.min(1, (finalDeadline - now) / finalTotal));
+  }
   if (isDailyDoubleClue(state) && ddTotal) {
     return Math.max(0, Math.min(1, (ddDeadline - now) / ddTotal));
   }
@@ -137,6 +155,9 @@ function clockFraction(state) {
 
 function clockSeconds(state) {
   const now = Date.now();
+  if (finalDeadline && !finalSignaled) {
+    return Math.max(0, Math.ceil((finalDeadline - now) / 1000));
+  }
   if (isDailyDoubleClue(state) && ddDeadline) {
     return Math.max(0, Math.ceil((ddDeadline - now) / 1000));
   }
@@ -175,13 +196,23 @@ function renderLinks(state) {
 
 function renderMeter(state) {
   const now = Date.now();
+  const timers = timersOf(state);
+  if (timers.showCountdown === false) {
+    meter.hidden = true;
+    return;
+  }
   const daily = isDailyDoubleClue(state);
-  const active = daily ? Boolean(ddDeadline) && !ddSignaled : buzz.phase === 'window' || buzz.phase === 'answering';
+  const finalLive = Boolean(finalDeadline) && !finalSignaled;
+  const active = finalLive || (daily ? Boolean(ddDeadline) && !ddSignaled : buzz.phase === 'window' || buzz.phase === 'answering');
   meter.hidden = !active;
   if (!active) return;
   let fraction = 1;
   let label = '';
-  if (daily) {
+  if (finalLive) {
+    fraction = finalTotal ? Math.max(0, Math.min(1, (finalDeadline - now) / finalTotal)) : 0;
+    label = `Final ${Math.max(0, Math.ceil((finalDeadline - now) / 1000))}`;
+    meter.dataset.kind = 'answer';
+  } else if (daily) {
     fraction = ddTotal ? Math.max(0, Math.min(1, (ddDeadline - now) / ddTotal)) : 0;
     label = `Answer ${Math.max(0, Math.ceil((ddDeadline - now) / 1000))}`;
     meter.dataset.kind = 'answer';
@@ -221,6 +252,10 @@ function renderBanner(state) {
   openBuzzing.hidden = !canBuzz || buzz.phase === 'window' || buzz.phase === 'answering';
   closeBuzzing.hidden = buzz.phase !== 'window';
   openButton.hidden = state.mode !== 'play';
+  if (startFinalBtn) {
+    const timers = timersOf(state);
+    startFinalBtn.hidden = !timerOn(timers, 'finalEnabled') || !state.openClue || isDailyDoubleClue(state);
+  }
 }
 
 function renderSettings(state) {
@@ -231,6 +266,22 @@ function renderSettings(state) {
   if (document.activeElement !== answerSeconds) answerSeconds.value = String(timers.answerSeconds);
   if (document.activeElement !== ddSeconds) ddSeconds.value = String(timers.dailyDoubleSeconds);
   if (document.activeElement !== earlySeconds) earlySeconds.value = String(timers.earlyLockoutSeconds);
+  if (document.activeElement !== finalSeconds) finalSeconds.value = String(timers.finalSeconds);
+  if (document.activeElement !== soundVolume) soundVolume.value = String(timers.soundVolume);
+  const checks = [
+    [buzzEnabled, timers.buzzEnabled],
+    [answerEnabled, timers.answerEnabled],
+    [ddEnabled, timers.dailyDoubleEnabled],
+    [finalEnabled, timers.finalEnabled],
+    [soundEnabled, timers.soundEnabled],
+    [showCountdown, timers.showCountdown],
+    [themeShow, timers.themeShow],
+  ];
+  for (const [input, value] of checks) {
+    if (input && document.activeElement !== input) input.checked = value;
+  }
+  document.body.classList.toggle('is-show-theme', timers.themeShow === true);
+  configureSounds({ enabled: timers.soundEnabled, volume: timers.soundVolume });
 }
 
 function setStatus(text) {
@@ -422,6 +473,7 @@ function onPhoneMessage(id, payload) {
   const latency = Number.isFinite(payload.sentAt) ? Date.now() - payload.sentAt : null;
   trace('buzz', `team ${teamIndex}${latency == null ? '' : ` latency ${latency}ms`}`);
   trace('timer', `answer start ${timersOf(state).answerSeconds}s`);
+  playCue('buzz');
   bannerText = `${teamLabel(state, teamIndex)} buzzed in.`;
   syncView();
 }
@@ -441,9 +493,18 @@ function closeClueFromRemote() {
 function applyTick(state) {
   const now = Date.now();
   const timers = timersOf(state);
-  if (isDailyDoubleClue(state) && ddDeadline && !ddSignaled && timers.enabled && now >= ddDeadline) {
+  if (finalDeadline && !finalSignaled && timerOn(timers, 'finalEnabled') && now >= finalDeadline) {
+    finalSignaled = true;
+    finalDeadline = 0;
+    playCue('timeout');
+    bannerText = 'Final time is up. Mark the answer right or wrong.';
+    trace('timer', 'final expire');
+    return;
+  }
+  if (isDailyDoubleClue(state) && ddDeadline && !ddSignaled && timerOn(timers, 'dailyDoubleEnabled') && now >= ddDeadline) {
     ddSignaled = true;
     ddDeadline = 0;
+    playCue('timeout');
     const teamIndex = state.openClue?.wagerTeam;
     if (timers.autoMarkOnTimeout && teamIndex != null) {
       bannerText = `Time is up. ${teamLabel(state, teamIndex)} is marked incorrect.`;
@@ -458,11 +519,14 @@ function applyTick(state) {
   assignBuzz(ticked.buzz, `timer-${ticked.event.type}`);
   trace('timer', `${ticked.event.type} team=${ticked.event.teamIndex ?? ''}`);
   if (ticked.event.type === 'buzz-expired') {
+    playCue('timeout');
     bannerText = 'No one buzzed. You can reveal the answer.';
   } else if (ticked.event.type === 'auto-incorrect') {
+    playCue('timeout');
     bannerText = `Time is up. ${teamLabel(state, ticked.event.teamIndex)} is marked incorrect.`;
     applyIncorrect(ticked.event.teamIndex);
   } else if (ticked.event.type === 'time-up') {
+    playCue('timeout');
     bannerText = `Time is up for ${teamLabel(state, ticked.event.teamIndex)}. Mark them incorrect, or leave the score. Buzzing is open for the others.`;
   }
   broadcast();
@@ -478,10 +542,14 @@ function syncClue(state) {
   ddDeadline = 0;
   ddTotal = 0;
   ddSignaled = false;
+  finalDeadline = 0;
+  finalTotal = 0;
+  finalSignaled = false;
   bannerText = '';
+  if ((open?.stage || '') === 'announce') playCue('daily');
   if (isDailyDoubleClue(state)) {
     const timers = timersOf(state);
-    if (timers.enabled) {
+    if (timerOn(timers, 'dailyDoubleEnabled')) {
       ddTotal = timers.dailyDoubleSeconds * 1000;
       ddDeadline = Date.now() + ddTotal;
     }
@@ -554,6 +622,7 @@ export function installBuzzers({
     [buzzSeconds, 'buzzSeconds'],
     [answerSeconds, 'answerSeconds'],
     [ddSeconds, 'dailyDoubleSeconds'],
+    [finalSeconds, 'finalSeconds'],
   ]) {
     input.addEventListener('change', () => {
       const value = input.valueAsNumber;
@@ -564,6 +633,38 @@ export function installBuzzers({
       writeTimers({ [key]: value });
     });
   }
+  for (const [input, key] of [
+    [buzzEnabled, 'buzzEnabled'],
+    [answerEnabled, 'answerEnabled'],
+    [ddEnabled, 'dailyDoubleEnabled'],
+    [finalEnabled, 'finalEnabled'],
+    [soundEnabled, 'soundEnabled'],
+    [showCountdown, 'showCountdown'],
+    [themeShow, 'themeShow'],
+  ]) {
+    input.addEventListener('change', () => writeTimers({ [key]: input.checked }));
+  }
+  soundVolume.addEventListener('change', () => {
+    const value = soundVolume.valueAsNumber;
+    if (!Number.isFinite(value)) {
+      renderSettings(getState());
+      return;
+    }
+    writeTimers({ soundVolume: value });
+  });
+  startFinalBtn.addEventListener('click', () => {
+    const state = getState();
+    const timers = timersOf(state);
+    if (!timerOn(timers, 'finalEnabled') || !state.openClue) return;
+    finalTotal = timers.finalSeconds * 1000;
+    finalDeadline = Date.now() + finalTotal;
+    finalSignaled = false;
+    trace('timer', `final start ${timers.finalSeconds}s`);
+    syncView();
+  });
+  const unlock = () => unlockSounds();
+  document.addEventListener('pointerdown', unlock, { once: true });
+  document.addEventListener('keydown', unlock, { once: true });
   earlySeconds.addEventListener('change', () => {
     const value = earlySeconds.valueAsNumber;
     if (!Number.isFinite(value)) {
@@ -592,7 +693,7 @@ export function installBuzzers({
     const previousClue = clueKey;
     syncClue(state);
     applyTick(state);
-    const live = buzz.phase === 'window' || buzz.phase === 'answering' || ddDeadline;
+    const live = buzz.phase === 'window' || buzz.phase === 'answering' || ddDeadline || finalDeadline;
     if (room && (live || clueKey !== previousClue || state.openClue)) broadcast();
     renderMeter(state);
     renderBanner(state);
@@ -605,11 +706,13 @@ export function installBuzzers({
       if (!allowsTeamBuzz(state)) return;
       if (buzz.phase === 'answering' && teamIndex === buzz.winner) {
         if (direction < 0) {
+          playCue('wrong');
           assignBuzz(markIncorrect(buzz, teamIndex, timersOf(state), Date.now(), state.teams.length), 'wrong');
           bannerText = buzz.phase === 'window'
             ? `${teamLabel(state, teamIndex)} is locked out. Buzzing is open again.`
             : `${teamLabel(state, teamIndex)} is locked out.`;
         } else {
+          playCue('correct');
           assignBuzz(markCorrect(buzz), 'right');
           bannerText = `${teamLabel(state, teamIndex)} is correct.`;
         }
