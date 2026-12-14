@@ -25,9 +25,9 @@ const teams = $('teams');
 const clueTeams = $('clue-teams');
 const status = $('status');
 const titleInput = $('game-title');
-const modeButton = $('mode-toggle');
-const presentButton = $('present-toggle');
-const fullscreenButton = $('fullscreen-toggle');
+const editModeButton = $('mode-edit');
+const playModeButton = $('mode-play');
+const exitPlayButton = document.getElementById('exit-play');
 const editTools = $('edit-tools');
 const adjustInput = $('score-step');
 const warning = $('storage-warning');
@@ -107,22 +107,15 @@ function applyPresenting(on) {
   for (const node of coveredWhilePresenting) node.inert = on;
 }
 
-export function syncFullscreenButton() {
-  const active = Boolean(document.fullscreenElement);
-  fullscreenButton.textContent = active ? 'Exit fullscreen' : 'Fullscreen';
-  fullscreenButton.hidden = document.fullscreenEnabled === false;
-}
-
 function syncChrome(state) {
   const editing = state.mode === 'edit';
   app.classList.toggle('is-editing', editing);
   document.body.classList.toggle('is-editing', editing);
   titleInput.value = state.title;
   titleInput.readOnly = !editing;
-  modeButton.textContent = editing ? 'Play game' : 'Edit game';
-  presentButton.textContent = state.presenting ? 'Exit presentation' : 'Present';
-  modeButton.classList.toggle('primary', editing);
-  presentButton.classList.toggle('primary', !editing);
+  editModeButton?.classList.toggle('is-on', editing);
+  playModeButton?.classList.toggle('is-on', !editing);
+  if (exitPlayButton) exitPlayButton.hidden = editing;
   editTools.hidden = !editing;
   adjustInput.value = String(state.adjustBy);
   const trimmed = state.title.trim();
@@ -313,7 +306,7 @@ export function focusCell(col, row) {
     cell.focus();
     return;
   }
-  const fallback = grid.querySelector('.cell:not(:disabled)') || modeButton;
+  const fallback = grid.querySelector('.cell:not(:disabled)') || editModeButton || grid;
   fallback.focus();
 }
 
@@ -468,9 +461,9 @@ export const nodes = {
   editTools,
   titleInput,
   adjustInput,
-  modeButton,
-  presentButton,
-  fullscreenButton,
+  editModeButton,
+  playModeButton,
+  exitPlayButton,
   editor,
   editorQuestion,
   editorAnswer,

@@ -260,14 +260,20 @@ function renderBanner(state) {
 
 function renderSettings(state) {
   const timers = timersOf(state);
-  if (document.activeElement !== timersEnabled) timersEnabled.checked = timers.enabled;
-  if (document.activeElement !== autoMark) autoMark.checked = timers.autoMarkOnTimeout;
-  if (document.activeElement !== buzzSeconds) buzzSeconds.value = String(timers.buzzSeconds);
-  if (document.activeElement !== answerSeconds) answerSeconds.value = String(timers.answerSeconds);
-  if (document.activeElement !== ddSeconds) ddSeconds.value = String(timers.dailyDoubleSeconds);
-  if (document.activeElement !== earlySeconds) earlySeconds.value = String(timers.earlyLockoutSeconds);
-  if (document.activeElement !== finalSeconds) finalSeconds.value = String(timers.finalSeconds);
-  if (document.activeElement !== soundVolume) soundVolume.value = String(timers.soundVolume);
+  const setCheck = (input, value) => {
+    if (input && document.activeElement !== input) input.checked = value;
+  };
+  const setNum = (input, value) => {
+    if (input && document.activeElement !== input) input.value = String(value);
+  };
+  setCheck(timersEnabled, timers.enabled);
+  setCheck(autoMark, timers.autoMarkOnTimeout);
+  setNum(buzzSeconds, timers.buzzSeconds);
+  setNum(answerSeconds, timers.answerSeconds);
+  setNum(ddSeconds, timers.dailyDoubleSeconds);
+  setNum(earlySeconds, timers.earlyLockoutSeconds);
+  setNum(finalSeconds, timers.finalSeconds);
+  setNum(soundVolume, timers.soundVolume);
   const checks = [
     [buzzEnabled, timers.buzzEnabled],
     [answerEnabled, timers.answerEnabled],
@@ -277,9 +283,7 @@ function renderSettings(state) {
     [showCountdown, timers.showCountdown],
     [themeShow, timers.themeShow],
   ];
-  for (const [input, value] of checks) {
-    if (input && document.activeElement !== input) input.checked = value;
-  }
+  for (const [input, value] of checks) setCheck(input, value);
   document.body.classList.toggle('is-show-theme', timers.themeShow === true);
   configureSounds({ enabled: timers.soundEnabled, volume: timers.soundVolume });
 }
@@ -624,7 +628,7 @@ export function installBuzzers({
     [ddSeconds, 'dailyDoubleSeconds'],
     [finalSeconds, 'finalSeconds'],
   ]) {
-    input.addEventListener('change', () => {
+    input?.addEventListener('change', () => {
       const value = input.valueAsNumber;
       if (!Number.isInteger(value)) {
         renderSettings(getState());
@@ -642,9 +646,9 @@ export function installBuzzers({
     [showCountdown, 'showCountdown'],
     [themeShow, 'themeShow'],
   ]) {
-    input.addEventListener('change', () => writeTimers({ [key]: input.checked }));
+    input?.addEventListener('change', () => writeTimers({ [key]: input.checked }));
   }
-  soundVolume.addEventListener('change', () => {
+  soundVolume?.addEventListener('change', () => {
     const value = soundVolume.valueAsNumber;
     if (!Number.isFinite(value)) {
       renderSettings(getState());
@@ -652,7 +656,7 @@ export function installBuzzers({
     }
     writeTimers({ soundVolume: value });
   });
-  startFinalBtn.addEventListener('click', () => {
+  startFinalBtn?.addEventListener('click', () => {
     const state = getState();
     const timers = timersOf(state);
     if (!timerOn(timers, 'finalEnabled') || !state.openClue) return;

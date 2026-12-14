@@ -1422,6 +1422,56 @@ body.is-presenting .skip {
 
 body.is-editing #open-buzzers { display: none; }
 
+.mode-switch {
+  display: inline-flex;
+  border: 1px solid rgba(180, 200, 245, 0.4);
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.mode-switch .btn {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.mode-switch .btn.is-on {
+  background: var(--gold);
+  color: #1c1503;
+}
+
+#open-settings {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.play-corner { display: contents; }
+
+body:not(.is-editing) .play-corner {
+  display: flex;
+  position: fixed;
+  z-index: 30;
+  top: 0.4rem;
+  right: 0.4rem;
+  gap: 0.35rem;
+}
+
+#exit-play { opacity: 0.85; }
+
+.settings-dialog {
+  width: min(520px, calc(100% - 1.4rem));
+  max-height: calc(100dvh - 1.4rem);
+  overflow: auto;
+}
+
+.settings-dialog section { margin: 0.85rem 0; }
+
+.settings-dialog h3 {
+  margin: 0 0 0.4rem;
+  font-size: 0.95rem;
+}
+
 .link-debug {
   max-height: 8rem;
   overflow: auto;
